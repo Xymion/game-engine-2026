@@ -13,6 +13,8 @@
 #include "Renderer/SpriteRenderer.hpp"
 #include "Renderer/Camera.hpp"
 #include "game/DemoComponents.hpp"
+#include "game/TestComponent.hpp"
+#include "game/ComponentDemo.hpp"
 
 namespace
 {
@@ -74,6 +76,7 @@ bool Game::init()
 	SDL_GetWindowSizeInPixels(window, &width, &height);
 	onResize(width, height);
 
+	RunComponentSystemDemo();
 	buildDemoScene();
 	return true;
 }
@@ -145,6 +148,7 @@ void Game::buildDemoScene()
 		auto* sprite = player->AddComponent<SpriteRenderer>(glm::vec4(1.0f, 1.0f, 0.6f, 1.0f), glm::vec2(64.f, 64.f), 10);
 		sprite->SetTexture(resources.GetTexture(FaceTexture)); // retrieve previously loaded resource
 		player->AddComponent<PlayerController>(220.f);
+		player->AddComponent<TestComponent>("PlayerTest"); // updated every frame through the Scene
 	}
 
 	faceTexture.reset();
@@ -198,6 +202,14 @@ void Game::handleDemoInput(float deltaTime)
 	if (input.IsKeyDown(SDLK_L))
 	{
 		ResourceManager::Instance().LogAllResourceReferenceCounts();
+		if (auto* player = scene->FindGameObject("Player"))
+		{
+			if (auto* test = player->GetComponent<TestComponent>())
+			{
+				SDL_Log("Player '%s' TestComponent: %d updates, %.2f s", test->GetLabel().c_str(),
+					test->GetUpdateCount(), test->GetAccumulatedTime());
+			}
+		}
 	}
 
 	glm::vec2 cameraMove{ 0.f };
@@ -284,6 +296,14 @@ void Game::shutdown()
 {
 	// Destroy everything that owns GL objects while the context is still current:
 	// scene (sprites hold textures) -> renderer (holds shader/white texture) -> resource cache.
+	if (scene)
+	{
+		if (auto* player = scene->FindGameObject("Player"))
+		{
+			if (auto* test = player->GetComponent<TestComponent>())
+				SDL_Log("Player TestComponent was updated %d times by the Scene.", test->GetUpdateCount());
+		}
+	}
 	spawned.clear();
 	scene.reset();
 	renderer.reset();

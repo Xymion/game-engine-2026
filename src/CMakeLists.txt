@@ -6,7 +6,8 @@ add_executable(GEngine
 	"core/FileLoader.hpp" "core/ResourceManager.hpp" "core/Component.hpp"
 	"Renderer/Shader.cpp" "Renderer/Texture.cpp" "Renderer/Renderer_2d.cpp"
 	"Renderer/Camera.cpp" "Renderer/SpriteRenderer.cpp"
-	"game/DemoComponents.hpp")
+	"game/DemoComponents.hpp" "game/TestComponent.hpp"
+	"game/ComponentDemo.cpp" "game/ComponentDemo.hpp")
 
 set_property(TARGET GEngine PROPERTY CXX_STANDARD 20)
 set_property(TARGET GEngine PROPERTY CXX_STANDARD_REQUIRED TRUE)

@@ -8,16 +8,20 @@
 
 class Camera;
 
-// An object in a Scene: a name, a Transform and a list of owned components.
+// An object in the game world: a name, a Transform and a list of owned components.
+//
+// Components are owned through std::unique_ptr and destroyed automatically together
+// with the GameObject. AddComponent / GetComponent return non-owning raw pointers.
 class GameObject
 {
 public:
-	explicit GameObject(const std::string& name) : name(name) {}
+	explicit GameObject(const std::string& name = "GameObject") : name(name) {}
 
 	GameObject(const GameObject&) = delete;
 	GameObject& operator=(const GameObject&) = delete;
 
 	auto Start() -> void;
+	// Updates every component of this object with the frame's delta time.
 	auto Update(float deltaTime) -> void;
 	auto Draw(const gep::renderer::renderer_2d& renderer, const Camera& camera) const -> void;
 
@@ -27,10 +31,13 @@ public:
 	inline auto IsActive() const { return active; }
 	inline auto SetActive(bool isActive) { active = isActive; }
 	inline auto& GetDrawables() const { return drawableComponents; }
+	inline auto GetComponentCount() const { return components.size(); }
 
+	// Creates a T(this, args...), attaches it and returns a non-owning pointer to it.
 	template<typename T, typename ...TArgs>
 	auto AddComponent(TArgs&& ...args) -> T*;
 
+	// Returns the first component of type T (or derived from T), or nullptr if there is none.
 	template<typename T>
 	auto GetComponent() const -> T*;
 
@@ -39,8 +46,8 @@ private:
 	Transform transform;
 	bool active = true;
 
-	std::vector<std::unique_ptr<IComponent>> components;
-	std::vector<IDrawableComponent*> drawableComponents;
+	std::vector<std::unique_ptr<IComponent>> components;   // owning
+	std::vector<IDrawableComponent*> drawableComponents;    // non-owning view into `components`
 };
 
 template<typename T, typename ...TArgs>
@@ -64,6 +71,8 @@ auto GameObject::AddComponent(TArgs&& ...args) -> T*
 template<typename T>
 auto GameObject::GetComponent() const -> T*
 {
+	static_assert(std::is_base_of_v<IComponent, T>, "T must be a component type inheriting from IComponent");
+
 	for (const auto& component : components)
 	{
 		if (T* result = dynamic_cast<T*>(component.get()))
