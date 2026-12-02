@@ -20,7 +20,9 @@ public:
 	GameObject(const GameObject&) = delete;
 	GameObject& operator=(const GameObject&) = delete;
 
+	// Starts all components (once). Called automatically before the first Update.
 	auto Start() -> void;
+	inline auto IsStarted() const { return started; }
 	// Updates every component of this object with the frame's delta time.
 	auto Update(float deltaTime) -> void;
 	auto Draw(const gep::renderer::renderer_2d& renderer, const Camera& camera) const -> void;
@@ -45,6 +47,7 @@ private:
 	std::string name;
 	Transform transform;
 	bool active = true;
+	bool started = false;
 
 	std::vector<std::unique_ptr<IComponent>> components;   // owning
 	std::vector<IDrawableComponent*> drawableComponents;    // non-owning view into `components`
@@ -63,6 +66,12 @@ auto GameObject::AddComponent(TArgs&& ...args) -> T*
 	if constexpr (std::is_base_of_v<IDrawableComponent, T>)
 	{
 		drawableComponents.push_back(ptr);
+	}
+
+	// Components added to an object that is already running start immediately.
+	if (started)
+	{
+		ptr->Start();
 	}
 
 	return ptr;

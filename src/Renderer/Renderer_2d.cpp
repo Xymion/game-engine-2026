@@ -2,6 +2,7 @@
 #include "../core/ResourceManager.hpp"
 #include <glad/gl.h>
 #include <SDL3/SDL_log.h>
+#include <glm/gtc/matrix_transform.hpp>
 
 namespace gep::renderer
 {
@@ -48,6 +49,11 @@ namespace gep::renderer
 		glViewport(0, 0, width, height);
 	}
 
+	auto renderer_2d::set_viewport_rect(int x, int y, int width, int height) const noexcept -> void
+	{
+		glViewport(x, y, width, height);
+	}
+
 	auto renderer_2d::draw_quad(const Texture& texture,
 		const Transform& transform,
 		const Camera& camera) const -> void
@@ -80,6 +86,21 @@ namespace gep::renderer
 		glBindVertexArray(vao);
 		glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
 		glBindVertexArray(0);
+	}
+
+	auto renderer_2d::draw_rect(const glm::vec2& center,
+		const glm::vec2& size,
+		const glm::vec4& color,
+		const Camera& camera,
+		float rotation) const -> void
+	{
+		glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(center, 0.0f));
+		if (rotation != 0.0f)
+		{
+			model = glm::rotate(model, rotation, glm::vec3(0.0f, 0.0f, 1.0f));
+		}
+		model = glm::scale(model, glm::vec3(size, 1.0f));
+		draw_quad(nullptr, model, color, camera);
 	}
 
 	auto renderer_2d::init_quad() -> void

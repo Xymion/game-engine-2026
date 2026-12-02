@@ -27,13 +27,18 @@ void InputManager::ProcessEvent(const SDL_Event& event) {
         KeyUp.insert(key);
         KeyPressed.erase(key);
     }
+    else if (event.type == SDL_EVENT_MOUSE_MOTION) {
+        mousePosition = { event.motion.x, event.motion.y };
+    }
     else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
         const unsigned int button = event.button.button;
+        mousePosition = { event.button.x, event.button.y };
         MouseDown.insert(button);
         MousePressed.insert(button);
     }
     else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
         const unsigned int button = event.button.button;
+        mousePosition = { event.button.x, event.button.y };
         MouseUp.insert(button);
         MousePressed.erase(button);
     }

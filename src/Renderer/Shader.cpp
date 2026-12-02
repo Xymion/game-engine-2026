@@ -62,6 +62,7 @@ auto shader::clear() -> void
 		glDeleteProgram(id);
 		id = 0;
 	}
+	uniformLocations.clear();
 }
 
 auto shader::SetFloat(const std::string& name, float value) const -> void
@@ -108,12 +109,18 @@ auto shader::SetMatrix4(const std::string& name, const float* value) const -> vo
 
 auto shader::TryGetUniformLocation(const std::string& name, int* location) const -> bool
 {
-	*location = glGetUniformLocation(id, name.c_str());
+	auto it = uniformLocations.find(name);
+	if (it == uniformLocations.end())
+	{
+		it = uniformLocations.emplace(name, glGetUniformLocation(id, name.c_str())).first;
+	}
+	*location = it->second;
 	return *location >= 0;
 }
 
 shader::shader(shader&& rhs) noexcept
-	: id(std::exchange(rhs.id, 0))
+	: id(std::exchange(rhs.id, 0)),
+	uniformLocations(std::move(rhs.uniformLocations))
 {
 }
 
@@ -123,6 +130,7 @@ shader& shader::operator=(shader&& rhs) noexcept
 	{
 		clear();
 		id = std::exchange(rhs.id, 0);
+		uniformLocations = std::move(rhs.uniformLocations);
 	}
 	return *this;
 }

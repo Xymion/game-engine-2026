@@ -4,6 +4,11 @@
 
 auto GameObject::Start() -> void
 {
+	if (started)
+	{
+		return;
+	}
+	started = true;
 	for (const auto& component : components)
 	{
 		component->Start();
@@ -12,6 +17,10 @@ auto GameObject::Start() -> void
 
 auto GameObject::Update(float deltaTime) -> void
 {
+	if (!started)
+	{
+		Start();
+	}
 	for (const auto& component : components)
 	{
 		component->Update(deltaTime);

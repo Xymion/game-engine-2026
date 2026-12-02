@@ -24,6 +24,7 @@ namespace gep::renderer
 		auto clear() const noexcept -> void;
 		auto set_clear_color(const glm::vec4& color) noexcept -> void { clear_color = color; }
 		auto set_viewport(int width, int height) const noexcept -> void;
+		auto set_viewport_rect(int x, int y, int width, int height) const noexcept -> void;
 
 		// Original API: draws `texture` with the given transform (untinted).
 		auto draw_quad(const Texture& texture,
@@ -36,6 +37,14 @@ namespace gep::renderer
 			const glm::mat4& model,
 			const glm::vec4& tint,
 			const Camera& camera) const -> void;
+
+		// Convenience for UI / debug drawing: an untextured rectangle centered at `center`,
+		// rotated by `rotation` radians around the Z axis.
+		auto draw_rect(const glm::vec2& center,
+			const glm::vec2& size,
+			const glm::vec4& color,
+			const Camera& camera,
+			float rotation = 0.0f) const -> void;
 
 		auto is_valid() const noexcept -> bool { return shader_program && white_texture; }
 

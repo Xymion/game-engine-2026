@@ -2,6 +2,7 @@
 #include <string_view>
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <glm/glm.hpp>
 
 // Owns an OpenGL shader program. The program is deleted in the destructor,
@@ -32,6 +33,7 @@ public:
 
 private:
 	uint32_t id{ 0 };
+	mutable std::unordered_map<std::string, int> uniformLocations; // cache: avoids a GL query per draw
 
 	auto TryGetUniformLocation(const std::string& name, int* location) const -> bool;
 	auto compile_shader(uint32_t shader, const char* source, const char* stage) const -> bool;

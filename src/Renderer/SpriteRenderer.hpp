@@ -44,7 +44,19 @@ public:
 	auto SetLayer(int newLayer) -> void { layer = newLayer; }
 	int GetLayer() const override { return layer; }
 
-	// Model matrix used for rendering: owner Transform * sprite size.
+	// Local placement relative to the owner (lets one GameObject show several parts,
+	// e.g. a tower base and a rotating barrel). Rotation is in radians around Z and is
+	// applied before the offset, so the offset rotates with the part.
+	auto SetLocalRotation(float radians) -> void { localRotation = radians; }
+	auto GetLocalRotation() const { return localRotation; }
+	auto SetLocalOffset(glm::vec2 offset) -> void { localOffset = offset; }
+	auto GetLocalOffset() const { return localOffset; }
+
+	// Hidden sprites are skipped when drawing.
+	auto SetVisible(bool isVisible) -> void { visible = isVisible; }
+	auto IsVisible() const { return visible; }
+
+	// Model matrix used for rendering: owner Transform * local rotation/offset * sprite size.
 	auto GetModelMatrix() const -> glm::mat4;
 
 private:
@@ -52,4 +64,7 @@ private:
 	glm::vec4 color;
 	glm::vec2 size;
 	int layer;
+	float localRotation = 0.0f;
+	glm::vec2 localOffset{ 0.0f };
+	bool visible = true;
 };

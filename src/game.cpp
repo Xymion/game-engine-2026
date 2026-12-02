@@ -1,25 +1,15 @@
 #include "game.hpp"
+#include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <string>
-#include <glm/glm.hpp>
 #include "SDL3_image/SDL_image.h"
 #include "core/InputSystem.hpp"
 #include "core/Time.hpp"
 #include "core/ResourceManager.hpp"
-#include "core/Scene.hpp"
-#include "core/GameObject.hpp"
 #include "Renderer/Renderer_2d.hpp"
-#include "Renderer/SpriteRenderer.hpp"
-#include "Renderer/Camera.hpp"
-#include "game/DemoComponents.hpp"
-#include "game/TestComponent.hpp"
 #include "game/ComponentDemo.hpp"
-
-namespace
-{
-	constexpr const char* FaceTexture = "assets/awesomeface.png";
-}
+#include "td/TowerDefenseGame.hpp"
 
 Game::Game() = default;
 Game::~Game() = default;
@@ -34,7 +24,8 @@ bool Game::init()
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 6);
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
-	window = SDL_CreateWindow("Engine", 640, 480, SDL_WINDOW_RESIZABLE | SDL_WINDOW_OPENGL);
+	window = SDL_CreateWindow("Tower Defense", static_cast<int>(LogicalWidth), static_cast<int>(LogicalHeight),
+		SDL_WINDOW_RESIZABLE | SDL_WINDOW_OPENGL);
 	if (!window)
 	{
 		SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "SDL_CreateWindow failed: %s", SDL_GetError());
@@ -70,181 +61,83 @@ bool Game::init()
 		SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Renderer initialization failed");
 		return false;
 	}
+	renderer->set_clear_color({ 0.f, 0.f, 0.f, 1.f });
 
-	scene = std::make_unique<Scene>("Demo");
 	int width = 0, height = 0;
 	SDL_GetWindowSizeInPixels(window, &width, &height);
 	onResize(width, height);
 
+	// Self-check of the GameObject / component API from the earlier assignment (logs only).
 	RunComponentSystemDemo();
-	buildDemoScene();
+
+	game = std::make_unique<td::TowerDefenseGame>();
+	SDL_Log("Tower Defense started. Controls: 1-3/click select tower, LMB build, RMB sell/cancel,");
+	SDL_Log("  SPACE start next wave, F game speed, P pause, R restart, ESC cancel/quit.");
 	return true;
 }
 
-void Game::buildDemoScene()
+void Game::onResize(int pixelWidth, int pixelHeight)
 {
-	auto& resources = ResourceManager::Instance();
-
-	// Background: untextured, lowest layer. Added first, but layer decides draw order anyway.
-	{
-		auto* background = scene->CreateGameObject("Background");
-		background->AddComponent<SpriteRenderer>(glm::vec4(0.18f, 0.22f, 0.35f, 1.0f), glm::vec2(600.f, 420.f), -10);
-	}
-
-	// Several faces sharing ONE texture instance loaded through the ResourceManager.
-	auto faceTexture = resources.LoadTexture(FaceTexture);
-	const glm::vec4 tints[] = {
-		{ 1.0f, 1.0f, 1.0f, 1.0f },
-		{ 1.0f, 0.5f, 0.5f, 1.0f },
-		{ 0.5f, 1.0f, 0.5f, 1.0f },
-		{ 0.5f, 0.6f, 1.0f, 1.0f },
-	};
-	for (int i = 0; i < 4; ++i)
-	{
-		auto* face = scene->CreateGameObject("Face" + std::to_string(i));
-		face->GetTransform().Position = glm::vec3(-210.f + 140.f * i, 120.f, 0.f);
-		auto* sprite = face->AddComponent<SpriteRenderer>(tints[i], glm::vec2(90.f, 90.f), 0);
-		sprite->SetTexture(faceTexture);
-		face->AddComponent<Rotator>(45.f * (i + 1) * (i % 2 == 0 ? 1.f : -1.f));
-	}
-
-	// Untextured squares demonstrating layer ordering: the red square is created after the
-	// yellow one but on a lower layer, so it is drawn behind it.
-	{
-		auto* yellow = scene->CreateGameObject("YellowSquare");
-		yellow->GetTransform().Position = glm::vec3(-170.f, -60.f, 0.f);
-		yellow->AddComponent<SpriteRenderer>(glm::vec4(1.0f, 0.85f, 0.2f, 1.0f), glm::vec2(110.f, 110.f), 2);
-		yellow->AddComponent<Rotator>(20.f);
-
-		auto* red = scene->CreateGameObject("RedSquare");
-		red->GetTransform().Position = glm::vec3(-120.f, -100.f, 0.f);
-		red->AddComponent<SpriteRenderer>(glm::vec4(0.9f, 0.2f, 0.25f, 1.0f), glm::vec2(110.f, 110.f), 1);
-
-		auto* glass = scene->CreateGameObject("TranslucentSquare");
-		glass->GetTransform().Position = glm::vec3(-90.f, -40.f, 0.f);
-		glass->AddComponent<SpriteRenderer>(glm::vec4(0.3f, 0.9f, 1.0f, 0.5f), glm::vec2(80.f, 80.f), 3);
-	}
-
-	// Pulsing face: Transform scale multiplies the sprite size.
-	{
-		auto* pulse = scene->CreateGameObject("PulsingFace");
-		pulse->GetTransform().Position = glm::vec3(170.f, -80.f, 0.f);
-		auto* sprite = pulse->AddComponent<SpriteRenderer>(glm::vec4(1.0f), glm::vec2(100.f, 60.f), 0);
-		sprite->SetTexture(FaceTexture); // same path -> same cached texture
-		pulse->AddComponent<ScalePulse>(0.35f, 0.5f);
-	}
-
-	// Patrolling untextured bar.
-	{
-		auto* bar = scene->CreateGameObject("PatrolBar");
-		bar->GetTransform().Position = glm::vec3(0.f, -175.f, 0.f);
-		bar->AddComponent<SpriteRenderer>(glm::vec4(0.95f, 0.95f, 0.95f, 1.0f), glm::vec2(140.f, 16.f), 1);
-		bar->AddComponent<Patrol>(200.f, 1.5f);
-	}
-
-	// Player (WASD), highest layer so it is always on top.
-	{
-		auto* player = scene->CreateGameObject("Player");
-		auto* sprite = player->AddComponent<SpriteRenderer>(glm::vec4(1.0f, 1.0f, 0.6f, 1.0f), glm::vec2(64.f, 64.f), 10);
-		sprite->SetTexture(resources.GetTexture(FaceTexture)); // retrieve previously loaded resource
-		player->AddComponent<PlayerController>(220.f);
-		player->AddComponent<TestComponent>("PlayerTest"); // updated every frame through the Scene
-	}
-
-	faceTexture.reset();
-
-	SDL_Log("Demo scene '%s' created with %zu GameObjects.", scene->GetName().c_str(), scene->GetGameObjectCount());
-	SDL_Log("Controls: WASD move player | Arrows move camera | Space spawn face | Backspace remove spawned face");
-	SDL_Log("          T toggle player texture | L log resource reference counts | Esc quit");
-	resources.LogAllResourceReferenceCounts();
-}
-
-void Game::spawnFace()
-{
-	auto* face = scene->CreateGameObject("Spawned" + std::to_string(spawnCounter));
-	const float x = static_cast<float>((spawnCounter * 97) % 520) - 260.f;
-	const float y = static_cast<float>((spawnCounter * 53) % 300) - 150.f;
-	face->GetTransform().Position = glm::vec3(x, y, 0.f);
-	auto* sprite = face->AddComponent<SpriteRenderer>(glm::vec4(1.0f, 1.0f, 1.0f, 0.85f), glm::vec2(48.f, 48.f), 5);
-	sprite->SetTexture(FaceTexture); // reuses the cached texture, no duplicate load
-	face->AddComponent<Rotator>(90.f);
-	spawned.push_back(face);
-	++spawnCounter;
-	SDL_Log("Spawned %s (scene objects: %zu, '%s' references: %ld)", face->GetName().c_str(),
-		scene->GetGameObjectCount(), FaceTexture, ResourceManager::Instance().GetReferenceCount<Texture>(FaceTexture));
-}
-
-void Game::handleDemoInput(float deltaTime)
-{
-	const auto& input = InputManager::Instance();
-
-	if (input.IsKeyDown(SDLK_SPACE))
-	{
-		spawnFace();
-	}
-	if (input.IsKeyDown(SDLK_BACKSPACE) && !spawned.empty())
-	{
-		scene->RemoveGameObject(spawned.back());
-		spawned.pop_back();
-		SDL_Log("Removed spawned face (scene objects: %zu)", scene->GetGameObjectCount());
-	}
-	if (input.IsKeyDown(SDLK_T))
-	{
-		if (auto* player = scene->FindGameObject("Player"))
-		{
-			auto* sprite = player->GetComponent<SpriteRenderer>();
-			if (sprite->HasTexture())
-				sprite->RemoveTexture();
-			else
-				sprite->SetTexture(FaceTexture);
-		}
-	}
-	if (input.IsKeyDown(SDLK_L))
-	{
-		ResourceManager::Instance().LogAllResourceReferenceCounts();
-		if (auto* player = scene->FindGameObject("Player"))
-		{
-			if (auto* test = player->GetComponent<TestComponent>())
-			{
-				SDL_Log("Player '%s' TestComponent: %d updates, %.2f s", test->GetLabel().c_str(),
-					test->GetUpdateCount(), test->GetAccumulatedTime());
-			}
-		}
-	}
-
-	glm::vec2 cameraMove{ 0.f };
-	if (input.IsKeyPressed(SDLK_LEFT)) cameraMove.x -= 1.f;
-	if (input.IsKeyPressed(SDLK_RIGHT)) cameraMove.x += 1.f;
-	if (input.IsKeyPressed(SDLK_UP)) cameraMove.y += 1.f;
-	if (input.IsKeyPressed(SDLK_DOWN)) cameraMove.y -= 1.f;
-	auto& camera = scene->GetCamera();
-	camera.SetPosition(camera.GetPosition() + cameraMove * 200.f * deltaTime);
-}
-
-void Game::onResize(int width, int height)
-{
-	if (width <= 0 || height <= 0)
+	if (pixelWidth <= 0 || pixelHeight <= 0)
 	{
 		return;
 	}
-	renderer->set_viewport(width, height);
-	scene->OnWindowResize(static_cast<uint32_t>(width), static_cast<uint32_t>(height));
+	// Fit the 16:9 logical screen into the window, adding black bars where needed.
+	const float scale = std::min(pixelWidth / LogicalWidth, pixelHeight / LogicalHeight);
+	const int w = static_cast<int>(LogicalWidth * scale);
+	const int h = static_cast<int>(LogicalHeight * scale);
+	viewport = { (pixelWidth - w) / 2, (pixelHeight - h) / 2, w, h };
+}
+
+glm::vec2 Game::windowToWorld(glm::vec2 windowPosition) const
+{
+	// Window coordinates -> pixels (HiDPI) -> viewport-relative [0,1] -> world (camera at origin, y up).
+	int windowW = 1, windowH = 1, pixelW = 1, pixelH = 1;
+	SDL_GetWindowSize(window, &windowW, &windowH);
+	SDL_GetWindowSizeInPixels(window, &pixelW, &pixelH);
+	const glm::vec2 pixel = windowPosition * glm::vec2(pixelW / float(windowW), pixelH / float(windowH));
+
+	// GL viewport origin is bottom-left; window coordinates start at the top-left.
+	const float viewportTop = static_cast<float>(pixelH - (viewport.y + viewport.w));
+	const glm::vec2 normalized{
+		(pixel.x - viewport.x) / static_cast<float>(viewport.z),
+		(pixel.y - viewportTop) / static_cast<float>(viewport.w) };
+	return { (normalized.x - 0.5f) * LogicalWidth, (0.5f - normalized.y) * LogicalHeight };
+}
+
+void Game::saveScreenshot(const char* path) const
+{
+	int w = 0, h = 0;
+	SDL_GetWindowSizeInPixels(window, &w, &h);
+	if (SDL_Surface* shot = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_RGBA32))
+	{
+		glPixelStorei(GL_PACK_ALIGNMENT, 1);
+		glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, shot->pixels);
+		SDL_FlipSurface(shot, SDL_FLIP_VERTICAL);
+		SDL_SaveBMP(shot, path);
+		SDL_DestroySurface(shot);
+	}
 }
 
 void Game::run()
 {
-	// Optional automation hooks (used for headless verification):
+	// Optional automation hooks (used for headless verification, see README):
 	//   GEP_MAX_FRAMES=<n>       quit after n frames
 	//   GEP_SCREENSHOT=<file>    save the last frame as a BMP before quitting
+	//   GEP_FIXED_DT=<seconds>   use a fixed time step instead of the real frame time
+	//   GEP_MOUSE=<x>,<y>        pretend the cursor is at this window position
 	const char* maxFramesEnv = std::getenv("GEP_MAX_FRAMES");
 	const long maxFrames = maxFramesEnv ? std::strtol(maxFramesEnv, nullptr, 10) : -1;
 	const char* screenshotPath = std::getenv("GEP_SCREENSHOT");
+	const char* fixedDtEnv = std::getenv("GEP_FIXED_DT");
+	const float fixedDt = fixedDtEnv ? std::strtof(fixedDtEnv, nullptr) : 0.f;
+	const char* mouseEnv = std::getenv("GEP_MOUSE");
 	long frame = 0;
 
-	while (isRunning && scene && renderer)
+	while (isRunning && game && renderer)
 	{
 		Time::Instance().Update();
-		const float deltaTime = Time::Instance().GetDeltaTime();
+		const float deltaTime = fixedDt > 0.f ? fixedDt : Time::Instance().GetDeltaTime();
 
 		InputManager::Instance().Update();
 		SDL_Event event;
@@ -256,34 +149,40 @@ void Game::run()
 			{
 				onResize(event.window.data1, event.window.data2);
 			}
-			if (event.type == SDL_EVENT_QUIT ||
-				(event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE))
+			if (event.type == SDL_EVENT_QUIT)
 			{
 				isRunning = false;
 			}
+			if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE && !event.key.repeat)
+			{
+				// ESC first cancels the current selection; pressed again it quits.
+				if (!game->HandleEscape())
+				{
+					isRunning = false;
+				}
+			}
 		}
 
-		handleDemoInput(deltaTime);
-		scene->Update(deltaTime);
+		glm::vec2 mouse = InputManager::Instance().GetMousePosition();
+		if (mouseEnv)
+		{
+			std::sscanf(mouseEnv, "%f,%f", &mouse.x, &mouse.y);
+		}
+		game->Update(deltaTime, windowToWorld(mouse));
 
-		renderer->clear();
-		scene->Draw(*renderer);
+		int pixelW = 0, pixelH = 0;
+		SDL_GetWindowSizeInPixels(window, &pixelW, &pixelH);
+		renderer->set_viewport(pixelW, pixelH);
+		renderer->clear(); // black letterbox bars
+		renderer->set_viewport_rect(viewport.x, viewport.y, viewport.z, viewport.w);
+		game->Draw(*renderer);
 
 		++frame;
 		if (maxFrames > 0 && frame >= maxFrames)
 		{
 			if (screenshotPath)
 			{
-				int w = 0, h = 0;
-				SDL_GetWindowSizeInPixels(window, &w, &h);
-				if (SDL_Surface* shot = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_RGBA32))
-				{
-					glPixelStorei(GL_PACK_ALIGNMENT, 1);
-					glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, shot->pixels);
-					SDL_FlipSurface(shot, SDL_FLIP_VERTICAL);
-					SDL_SaveBMP(shot, screenshotPath);
-					SDL_DestroySurface(shot);
-				}
+				saveScreenshot(screenshotPath);
 			}
 			isRunning = false;
 		}
@@ -295,17 +194,8 @@ void Game::run()
 void Game::shutdown()
 {
 	// Destroy everything that owns GL objects while the context is still current:
-	// scene (sprites hold textures) -> renderer (holds shader/white texture) -> resource cache.
-	if (scene)
-	{
-		if (auto* player = scene->FindGameObject("Player"))
-		{
-			if (auto* test = player->GetComponent<TestComponent>())
-				SDL_Log("Player TestComponent was updated %d times by the Scene.", test->GetUpdateCount());
-		}
-	}
-	spawned.clear();
-	scene.reset();
+	// game (scene: sprites hold textures) -> renderer (shader/white texture) -> resource cache.
+	game.reset();
 	renderer.reset();
 	ResourceManager::Instance().Clear();
 

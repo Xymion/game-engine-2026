@@ -38,11 +38,9 @@ auto Scene::AddGameObject(std::unique_ptr<GameObject> gameObject) -> GameObject*
 	}
 	else
 	{
+		// Not started here: the caller usually adds components after creating the object.
+		// GameObject::Update starts it lazily on its first update.
 		gameObjects.push_back(std::move(gameObject));
-		if (started)
-		{
-			ptr->Start();
-		}
 	}
 	return ptr;
 }
