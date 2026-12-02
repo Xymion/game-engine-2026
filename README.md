@@ -3,13 +3,17 @@
 A single-level 2D Tower Defense game built on the course engine baseline:
 C++20, SDL3, OpenGL 4.6 (GLAD), SDL_image and GLM.
 
+The structure of the game follows the *Tower Base Defense* tutorial series (see
+[References](#references-and-credits)): a `Game` class with lists of units, turrets and
+projectiles, a tile `Level` with a flow field, a `Timer` helper, and `Unit`, `Turret` and
+`Projectile` classes. Here those classes are components on the engine's GameObjects, drawn
+with the engine's OpenGL renderer instead of SDL_Renderer.
+
 ## Game concept
 
-Enemies enter the map through a portal on the left and walk along a fixed road to your
-castle. Build towers on the grass next to the road to stop them. Every enemy that reaches
-the castle costs lives. Survive all six waves to win; lose all lives and the game is over.
-Killing enemies earns gold, and gold buys more towers. The challenge is in choosing tower
-types and positions with limited money.
+Enemies come out of the purple spawner on the left and walk along the road to your base, the
+blue tile on the right. Build turrets on the grass next to the road. Every enemy that reaches
+the base costs lives. Survive all five waves to win. Kills give gold, and gold buys more turrets.
 
 ## Building and running
 
@@ -18,194 +22,144 @@ cmake -S . -B build
 cmake --build build
 ```
 
-Run `build/GEngine` (single-config generators) or `build/<Config>/GEngine.exe` (Visual Studio).
-SDL3, SDL3_image and GLM are downloaded automatically by CMake (`vendor/CMakeLists.txt`,
-FetchContent, network access required on the first configure). GLAD is in `vendor/glad`.
-Assets are copied next to the executable and located through `SDL_GetBasePath()`, so the
-game can be started from any working directory.
+Run `build/GEngine`, `build/<Config>/GEngine`, or `build\<Config>\GEngine.exe` (Visual Studio).
+SDL3, SDL3_image and GLM are downloaded by CMake (FetchContent in `vendor/CMakeLists.txt`),
+so network access is needed on the first configure. GLAD is in `vendor/glad`. Assets are
+copied next to the executable.
 
 ## Controls
 
 | Input | Action |
 |---|---|
-| `1` / `2` / `3` or click a button in the top bar | Select Archer / Cannon / Frost tower (again to deselect) |
-| Left click on the map | Build the selected tower on the hovered tile |
-| Right click | Cancel the selection, or sell the hovered tower (60 % refund) |
-| Hover a tower | Shows its range and sell value |
-| `Space` | Start the next wave now (skip the countdown) |
-| `F` | Game speed x1 / x2 / x3 |
-| `P` | Pause |
-| `R` or the *Restart* button | Restart the game (at any time, also after victory/defeat) |
-| `Esc` | Cancel selection; pressed again quits |
+| `1` / `2` | Select the turret type: Gun / Cannon (the selected one is underlined) |
+| Left click | Build the selected turret on the tile under the mouse |
+| Right click | Remove the turret under the mouse (half of its cost is refunded) |
+| `H` | Show / hide the help box |
+| `R` | Restart (at any time, also after victory or defeat) |
+| `Esc` | Quit |
 
 ## Gameplay
 
-### Level
-A 20×10 tile map (64 px tiles). The sandy road (route) runs from the spawn portal (left) to
-the castle (right, the base). Grass tiles are buildable; the road, rocks and trees are not.
-When a tower is selected the hovered tile turns green (can build) or red (cannot), with the
-reason shown (on the route, blocked, occupied, not enough gold) and the tower's range circle.
+**Level.** A 20×10 tile map defined in code as text (`td/Level.cpp`): `.` is grass, `#` is
+road, `S` is the spawner and `T` is the target (the base). The road and grass have different
+colors. The tile under the mouse turns green when you can build there and red when you can't.
+You can't build on the road, on an occupied tile, or without enough gold, and a message says why.
 
-### Enemies
-All enemies share the same components (health, path following, enemy logic). Only their data differs:
+**Enemies.** Both types use the same `Unit` component and differ only in their data:
 
-| Enemy | Health | Speed (px/s) | Reward | Lives lost | Look |
+| Unit | Health | Speed (tiles/s) | Reward | Lives lost | Look |
 |---|---|---|---|---|---|
-| Grunt | 70 | 70 | 6 | 1 | red square |
-| Runner | 40 | 135 | 5 | 1 | small spinning yellow diamond |
-| Brute | 320 | 42 | 20 | 3 | large purple-tinted face (textured) |
+| Soldier | 5 | 1.8 | 4 gold | 1 | red square |
+| Tank | 30 | 1.0 | 12 gold | 3 | textured face (`awesomeface.png`) |
 
-Each wave multiplies enemy health (×1.0 … ×1.9). Damaged enemies flash white, slowed enemies turn
-blue, and a health bar appears above an enemy once it has been hit. Killed enemies burst into
-particles and show the gold reward.
+Units flash red when hit and show a health bar once damaged. Like in the tutorial, a unit
+waits instead of walking into the unit in front of it.
 
-### Towers
-All towers share one `Tower` component (target the enemy furthest along the road within range,
-turn the barrel, fire a projectile when the cooldown allows). Only their data differs:
+**Turrets.** Both types use the same `Turret` component. A turret targets the closest unit in
+range, turns its barrel towards it at a limited speed, and fires when it points at the target
+and has reloaded. Projectiles fly in a straight line and hit the first unit they touch.
 
-| Tower | Cost | Damage | Range | Reload | Special |
+| Turret | Cost | Damage | Range (tiles) | Reload | Turn speed |
 |---|---|---|---|---|---|
-| Archer | 50 | 16 | 160 | 0.5 s | fast single-target bolts |
-| Cannon | 110 | 45 | 135 | 1.6 s | splash damage (radius 65) |
-| Frost | 75 | 7 | 125 | 0.9 s | splash (45) and slows to 45 % speed for 2 s |
+| Gun | 40 | 1 | 2.5 | 0.4 s | fast |
+| Cannon | 90 | 5 | 4 | 1.5 s | slow |
 
-Projectiles home in on their target; if the target dies first, they fly on to its last position.
-Hits show small particles; splash hits show a shockwave.
+**Waves.** Five waves, defined in `td/TowerDefenseGame.cpp` as a soldier count, a tank count
+and a spawn interval. Units spawn one at a time with that interval. The next wave starts
+8 seconds after the current wave has finished spawning and all of its units are gone. The top
+bar shows `WAVE n/5`, the enemies left, or the countdown to the next wave.
 
-### Waves
-Six waves are defined in code (`src/td/Definitions.hpp`). Each wave is made of groups
-(enemy type, count, spawn interval, delay before the group), so enemies spawn over time.
-The next wave only starts after the current one has finished spawning **and** every enemy of
-it was killed or reached the base. Between waves a countdown runs (15 s before the first wave,
-8 s later); `Space` skips it. The top bar shows `WAVE n/6` and the wave status
-(countdown, enemies still to come, enemies left).
-
-### Economy
-You start with 160 gold. Each tower type has a cost; building deducts it, and building
-without enough gold is refused (the cost turns red and an error message is shown). Kills
-give gold, and clearing a wave gives a bonus (20–40 gold). Selling refunds 60 %.
-
-### Progression and end conditions
-You start with 20 lives. Enemies reaching the castle remove 1 life (Brutes 3).
-**Defeat**: lives reach 0. **Victory**: all six waves completed and no enemy left. Both show a
-result screen with statistics and a Restart button (`R` works too).
+**Economy, lives, end.** You start with 120 gold and 15 lives. Kills give gold; removing a
+turret refunds half of its cost. **Defeat**: lives reach 0. **Victory**: all five waves are
+cleared. Either way, `R` starts a new game.
 
 ## Implementation overview
 
 ```
 src/
-  core/       engine baseline: GameObject, IComponent, Scene, ResourceManager, Time, InputManager, Transform
-  Renderer/   engine baseline: renderer_2d, shader, Texture, Camera, SpriteRenderer, BitmapFont (new)
-  game/       component-system self-check from the earlier assignment (runs at startup, logs only)
-  td/         the Tower Defense game
-    Definitions.hpp      enemy / tower / wave data and game rules
-    Level.*              tile grid, route waypoints, placement rules, map visuals
-    Components.*         Health, PathFollower, Enemy, HealthBar, Tower, Projectile
-    Effects.*            Spinner, Effect (particles / shockwaves), FloatingText
-    WaveManager.*        wave state machine (countdown -> spawning -> clearing -> ...)
-    GameSession.*        one play-through: Scene, gold, lives, enemy registry, building, combat
-    Hud.*                user interface drawn with renderer_2d and the bitmap font
-    TowerDefenseGame.*   input handling, selection, pause / speed, restart
-  game.cpp    application shell: window, GL context, main loop, letterboxed viewport
+  core/       engine: GameObject, IComponent, Scene, ResourceManager, Time, InputManager, Transform
+  Renderer/   engine: renderer_2d, shader, Texture, Camera, SpriteRenderer, BitmapFont
+  game/       component-system self-check from the earlier assignment (logs only)
+  td/         the game
+    Timer.hpp            countdown timer (tutorial's Timer)
+    Level.*              tile map, flow field, tile <-> world conversion
+    Unit.*               enemy component + the two unit types
+    Turret.*             turret component + the two turret types
+    Projectile.*         projectile component
+    TowerDefenseGame.*   the tutorial's Game: lists, rounds, input, economy, HUD
+  game.cpp    window, GL context, main loop, letterboxed 1280x720 view
 ```
 
-How the game uses the baseline:
+**Following the tutorial.** `TowerDefenseGame` has the same steps as the tutorial's `Game`:
+process input, update, `UpdateUnits` (remove dead units), `UpdateProjectiles` (remove finished
+ones), `UpdateSpawnUnitsIfRequired` (round timer and spawn timer), then draw. `Level` computes
+the same flow field: a breadth-first search from the target gives every road tile its distance
+to the target, and each tile points to its neighbour with the smallest distance. Because only
+road tiles are searched, the flow field describes one fixed route.
 
-- **Window, input, time**: SDL3 window and events. `InputManager` (extended with the mouse
-  position) is used for all interaction. `Time` provides delta time, which TowerDefenseGame
-  scales for pause and speed and passes to the scene. Movement, spawning, cooldowns, slows and
-  effects all use that delta time.
-- **Game objects and components**: everything in the world is a `GameObject` in the `Scene`:
-  tiles, the castle, enemies, towers, projectiles, particles and floating texts. Behaviour is
-  composed from components, for example an enemy is
-  `SpriteRenderer`s + `Health` + `PathFollower` + `HealthBar` + `Enemy`.
-- **Scene**: `GameSession` owns the `Scene`. The scene updates all objects with delta time and
-  draws all `SpriteRenderer`s sorted by layer (`td/Layers.hpp`: ground < towers < enemies <
-  projectiles < effects). Objects are removed through `Scene::RemoveGameObject`, which defers
-  the removal to the end of the update, so components can remove themselves or others safely.
-- **Rendering**: all world graphics are `SpriteRenderer`s drawn by `renderer_2d` through the
-  orthographic `Camera` (1280×720 world units). Shapes are tinted untextured quads; the HUD
-  uses `renderer_2d::draw_rect` and the bitmap font.
-- **Textures and resources**: the sprite shader and the 1×1 white texture come from the
-  `ResourceManager`. The Brute enemy uses `assets/awesomeface.png` loaded with SDL_image
-  through the ResourceManager, so all Brutes share one texture instance.
-
-How the game systems interact:
-
-- `WaveManager` knows nothing about visuals. It receives a *spawn* callback and an
-  *active enemy count* callback from `GameSession`.
-- `Enemy` registers itself with the `GameSession` when it is created and unregisters in its
-  destructor, so the session always has a valid list of enemies. Towers and projectiles query
-  that list. Projectiles keep the **id** of their target instead of a pointer, so a target that
-  dies on the way can never leave a dangling pointer.
-- Death and reaching the base are reported by `Enemy` to `GameSession` (`OnEnemyKilled`,
-  `OnEnemyReachedBase`). The session is the single place that changes gold, lives and kills,
-  and that removes the object. Win and loss are checked after the scene update each frame.
-- `TowerDefenseGame` turns input into session calls (`BuildTower`, `SellTower`, start a wave)
-  and shows the result of each action to the player. `CheckBuild` is shared by the placement
-  preview and the actual build, so the preview always matches what would happen.
-- Restarting creates a new `GameSession`. Destroying the old one destroys its scene and
-  resets everything.
-
-### Baseline extensions made for the game
-- `SpriteRenderer`: local rotation and offset (one object can show several parts, e.g. a
-  tower's rotating barrel) and visibility.
-- `GameObject`/`Scene`: objects start lazily on their first update, and components added to a
-  running object start immediately. Before this, an object was started when it was added to the
-  scene, which is before its components were attached.
-- `renderer_2d`: `draw_rect` helper and viewport rectangle; `shader`: uniform location cache.
-- `InputManager`: mouse position. `BitmapFont`: 5×7 pixel font defined in code.
+**Using the baseline.**
+- *Scene / GameObjects / components*: every tile, unit, turret, barrel and projectile is a
+  `GameObject` in the `Scene`. A unit is `SpriteRenderer` + `Unit`; a turret is
+  `SpriteRenderer` + `Turret`, plus a barrel object that rotates. The scene updates all
+  components with delta time and draws all sprites sorted by layer. Objects are removed with
+  `Scene::RemoveGameObject`.
+- *Time*: delta time from `Time` drives movement, turning, reload, spawn and round timers.
+- *Input*: `InputManager` for keys, mouse buttons and the mouse position.
+- *Rendering, Transform, Camera*: sprites are drawn by `renderer_2d` through the orthographic
+  camera (1280×720 world units). Game logic works in tile units (y down, like the tutorial);
+  `Level::TileToWorld` converts them to the `Transform` position.
+- *Textures / ResourceManager*: the Tank sprite loads `assets/awesomeface.png` through the
+  `ResourceManager` (SDL_image), so all tanks share one texture.
 
 ## Implementation decisions
 
-- **Data-driven types instead of subclasses.** Enemy and tower types differ only in numbers
-  (`EnemyDef`, `TowerDef`), so one `Enemy` and one `Tower` component cover all types. Adding a
-  type means adding a table row.
-- **Small, generic components.** `Health` and `PathFollower` know nothing about the game
-  rules. `Enemy` connects them to the session. This keeps movement, health and rewards separate.
-- **One owner of game state.** `GameSession` owns gold, lives and the enemy list, and is the
-  only place where they change. This keeps the HUD, waves and end conditions consistent.
-- **No art assets.** All graphics are built from tinted rectangles. The only image is the
-  existing `awesomeface.png`, kept to show the texture / ResourceManager pipeline in gameplay.
-  Text uses a pixel font defined in code instead of a font library.
-- **Fixed logical resolution.** The camera always shows 1280×720 world units, and the window is
-  letterboxed to keep 16:9. Mouse positions are converted from window to world coordinates
-  with the same viewport.
+- **Tutorial structure, engine systems.** The tutorial owns plain objects in vectors and
+  draws with SDL_Renderer. Here, `Unit`, `Turret` and `Projectile` became components so they
+  are updated and drawn by the Scene. `TowerDefenseGame` still keeps lists of them, like the
+  tutorial, for targeting and collisions.
+- **Fixed route with a flow field.** The assignment asks for a predefined route, so the road
+  is fixed in the map. The tutorial's flow field only runs over road tiles. Units walk from
+  tile center to tile center, so they stay in the middle of the road.
+- **Turret targets.** The tutorial keeps a `weak_ptr` to the target. Here the scene owns the
+  objects, so a turret keeps a raw pointer and checks it against the game's unit list every
+  frame (`IsUnitActive`) before using it.
+- **Types as data.** Unit and turret types are small structs (`UnitType`, `TurretType`), so
+  one component class serves both types.
+- **No art assets.** Shapes are colored rectangles; the only image is the existing
+  `awesomeface.png`. The tutorial's bitmaps and sounds are not used.
 
-## Testing aids
+## Testing
 
-`game.cpp` / `TowerDefenseGame.cpp` read some optional environment variables, used to verify
-the game without a person playing:
-`GEP_AUTOPLAY=1` (builds a fixed set of towers and starts waves immediately),
-`GEP_FIXED_DT=0.0333` (fixed time step), `GEP_MAX_FRAMES=n`, `GEP_SCREENSHOT=file.bmp`,
-`GEP_MOUSE=x,y`. With autoplay and a fixed time step the level was played to victory.
-Interactive behaviour (selection, invalid placement, not enough gold, selling, pause, speed,
-wave start) was tested with real X11 input events (`xdotool`) on a virtual display.
+The game was played on a virtual X display with real mouse and keyboard events (`xdotool`),
+with screenshots taken along the way. Checked:
+- building on the road (refused, with a message), not enough gold, removal refund, restart;
+- a full game to victory (3 lives left);
+- a game with too few turrets, to defeat.
+
+A clean clone builds with the commands above.
 
 ## Implementation challenges
 
-- **Objects started before their components existed.** The Scene called `Start()` when an
-  object was added, which is before the components were attached, so `Start` code never ran.
-  Fixed by starting objects lazily on their first update.
-- **Enemies destroyed while referenced.** Towers, projectiles and splash damage refer to
-  enemies that may die in the same frame. Removal is deferred to the end of the scene update,
-  enemies have an `IsActive()` flag that is cleared as soon as they die, and projectiles look
-  their target up by id.
-- **Fast movement past waypoints.** At high game speed an enemy can move further than the
-  distance to its next waypoint in one frame. `PathFollower` spends its movement over as many
-  waypoints as needed, and `WaveManager` spawns in a loop, so no spawns are lost on long frames.
-- **Text without a font library.** Text is drawn from a 5×7 glyph table, merging each glyph
-  row into as few quads as possible.
-- **Clean-clone builds.** Include paths used Windows-style backslashes and the wrong case,
-  and SDL_image tried to fetch optional codec submodules from an unreachable host. Both were
-  fixed (earlier assignment), so a fresh clone builds on Linux and Windows.
+- **Units drifting to the road edge.** Moving along the flow direction of the current tile
+  (as in the tutorial) made units turn as soon as they entered a corner tile, so they walked
+  along the edge of the road. They now head for the center of the next tile.
+- **Rotating barrel.** `SpriteRenderer` draws at its object's Transform, so the barrel is a
+  separate GameObject. The turret moves and rotates it every frame. Tile space has y pointing
+  down and world space has y pointing up, so the world rotation is the negative angle.
+- **Removing objects during the update.** Projectiles and units are only flagged during the
+  scene update. `TowerDefenseGame` removes them afterwards, and the Scene defers the actual
+  destruction, so no component is destroyed while it is running.
+- **Clean-clone builds** (earlier assignment): fixed backslash and wrong-case includes, and
+  skipped SDL_image's optional codec submodules.
 
 ## References and credits
 
+- *Tower Base Defense* C++/SDL2 tutorial series (Parts 1–9, source v1.9.1), playlist:
+  <https://www.youtube.com/watch?v=52ddOanCO6Y&list=PL1v1Rwp_7pRzmjGqrvj7umNz84EKfKmi0>.
+  This game follows its structure and its flow-field and turret-aiming approach; the code was
+  rewritten for this engine. None of its images or sounds are used.
 - [SDL3](https://github.com/libsdl-org/SDL) and [SDL_image](https://github.com/libsdl-org/SDL_image), zlib license.
-- [GLM](https://github.com/g-truc/glm), MIT license (Happy Bunny license also offered).
-- [GLAD 2](https://github.com/Dav1dde/glad) generated loader (`vendor/glad`). Generated code: public domain / CC0;
-  `khrplatform.h` © The Khronos Group, MIT-style license (see file header).
-- `assets/awesomeface.png`, from [LearnOpenGL](https://learnopengl.com) by Joey de Vries, CC BY 4.0.
-- Pixel font, game graphics (procedural shapes), level, balancing: made for this project.
+- [GLM](https://github.com/g-truc/glm), MIT license.
+- [GLAD 2](https://github.com/Dav1dde/glad) generated loader (`vendor/glad`).
+- `assets/awesomeface.png` from [LearnOpenGL](https://learnopengl.com) by Joey de Vries, CC BY 4.0.
 - Development assistance: Claude (Anthropic) via Claude Code, see [`llm-usage.md`](llm-usage.md).

@@ -35,5 +35,4 @@ private:
 
 	void onResize(int pixelWidth, int pixelHeight);
 	glm::vec2 windowToWorld(glm::vec2 windowPosition) const;
-	void saveScreenshot(const char* path) const;
 };

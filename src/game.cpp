@@ -1,7 +1,5 @@
 #include "game.hpp"
 #include <algorithm>
-#include <cstdio>
-#include <cstdlib>
 #include <filesystem>
 #include "SDL3_image/SDL_image.h"
 #include "core/InputSystem.hpp"
@@ -71,8 +69,7 @@ bool Game::init()
 	RunComponentSystemDemo();
 
 	game = std::make_unique<td::TowerDefenseGame>();
-	SDL_Log("Tower Defense started. Controls: 1-3/click select tower, LMB build, RMB sell/cancel,");
-	SDL_Log("  SPACE start next wave, F game speed, P pause, R restart, ESC cancel/quit.");
+	SDL_Log("Tower Defense started. 1/2 select turret, LMB build, RMB remove, H help, R restart, ESC quit.");
 	return true;
 }
 
@@ -105,39 +102,12 @@ glm::vec2 Game::windowToWorld(glm::vec2 windowPosition) const
 	return { (normalized.x - 0.5f) * LogicalWidth, (0.5f - normalized.y) * LogicalHeight };
 }
 
-void Game::saveScreenshot(const char* path) const
-{
-	int w = 0, h = 0;
-	SDL_GetWindowSizeInPixels(window, &w, &h);
-	if (SDL_Surface* shot = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_RGBA32))
-	{
-		glPixelStorei(GL_PACK_ALIGNMENT, 1);
-		glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, shot->pixels);
-		SDL_FlipSurface(shot, SDL_FLIP_VERTICAL);
-		SDL_SaveBMP(shot, path);
-		SDL_DestroySurface(shot);
-	}
-}
-
 void Game::run()
 {
-	// Optional automation hooks (used for headless verification, see README):
-	//   GEP_MAX_FRAMES=<n>       quit after n frames
-	//   GEP_SCREENSHOT=<file>    save the last frame as a BMP before quitting
-	//   GEP_FIXED_DT=<seconds>   use a fixed time step instead of the real frame time
-	//   GEP_MOUSE=<x>,<y>        pretend the cursor is at this window position
-	const char* maxFramesEnv = std::getenv("GEP_MAX_FRAMES");
-	const long maxFrames = maxFramesEnv ? std::strtol(maxFramesEnv, nullptr, 10) : -1;
-	const char* screenshotPath = std::getenv("GEP_SCREENSHOT");
-	const char* fixedDtEnv = std::getenv("GEP_FIXED_DT");
-	const float fixedDt = fixedDtEnv ? std::strtof(fixedDtEnv, nullptr) : 0.f;
-	const char* mouseEnv = std::getenv("GEP_MOUSE");
-	long frame = 0;
-
 	while (isRunning && game && renderer)
 	{
 		Time::Instance().Update();
-		const float deltaTime = fixedDt > 0.f ? fixedDt : Time::Instance().GetDeltaTime();
+		const float deltaTime = Time::Instance().GetDeltaTime();
 
 		InputManager::Instance().Update();
 		SDL_Event event;
@@ -155,20 +125,11 @@ void Game::run()
 			}
 			if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE && !event.key.repeat)
 			{
-				// ESC first cancels the current selection; pressed again it quits.
-				if (!game->HandleEscape())
-				{
-					isRunning = false;
-				}
+				isRunning = false;
 			}
 		}
 
-		glm::vec2 mouse = InputManager::Instance().GetMousePosition();
-		if (mouseEnv)
-		{
-			std::sscanf(mouseEnv, "%f,%f", &mouse.x, &mouse.y);
-		}
-		game->Update(deltaTime, windowToWorld(mouse));
+		game->Update(deltaTime, windowToWorld(InputManager::Instance().GetMousePosition()));
 
 		int pixelW = 0, pixelH = 0;
 		SDL_GetWindowSizeInPixels(window, &pixelW, &pixelH);
@@ -176,16 +137,6 @@ void Game::run()
 		renderer->clear(); // black letterbox bars
 		renderer->set_viewport_rect(viewport.x, viewport.y, viewport.z, viewport.w);
 		game->Draw(*renderer);
-
-		++frame;
-		if (maxFrames > 0 && frame >= maxFrames)
-		{
-			if (screenshotPath)
-			{
-				saveScreenshot(screenshotPath);
-			}
-			isRunning = false;
-		}
 
 		SDL_GL_SwapWindow(window);
 	}

@@ -1,83 +1,143 @@
 #include "Level.hpp"
 #include <cmath>
+#include <queue>
 #include "../core/Scene.hpp"
 #include "../Renderer/SpriteRenderer.hpp"
-#include "Definitions.hpp"
 
 namespace td
 {
-	// Corners of the road in tile coordinates (col, row). Consecutive corners share a
-	// row or a column. The first corner is the spawn point, the last one the base.
-	static const TileCoord RouteCorners[] = {
-		{ 0, 1 }, { 4, 1 }, { 4, 7 }, { 9, 7 }, { 9, 2 }, { 14, 2 }, { 14, 8 }, { 18, 8 }, { 18, 4 },
+	// The level layout. '.' grass (towers can be built here), '#' road,
+	// 'S' enemy spawner, 'T' target (the base the player defends).
+	static const char* LevelMap[Level::TileCountY] = {
+		"....................",
+		"S####...............",
+		"....#....######.....",
+		"....#....#....#.....",
+		"....#....#....#...T.",
+		"....#....#....#...#.",
+		"....#....#....#...#.",
+		"....######....#...#.",
+		"..............#####.",
+		"....................",
 	};
 
 	Level::Level()
-		: isRoad(Columns * Rows, false), occupied(Columns * Rows, false)
+		: listTiles(TileCountX * TileCountY)
 	{
-		const int cornerCount = static_cast<int>(std::size(RouteCorners));
-		for (int i = 0; i < cornerCount; ++i)
+		for (int y = 0; y < TileCountY; ++y)
 		{
-			waypoints.push_back(TileCenter(RouteCorners[i]));
-
-			// Mark every tile between this corner and the next one as road.
-			if (i + 1 < cornerCount)
+			for (int x = 0; x < TileCountX; ++x)
 			{
-				TileCoord a = RouteCorners[i], b = RouteCorners[i + 1];
-				int stepCol = (b.col > a.col) - (b.col < a.col);
-				int stepRow = (b.row > a.row) - (b.row < a.row);
-				for (TileCoord c = a; ; c.col += stepCol, c.row += stepRow)
+				Tile& tile = GetTile(x, y);
+				switch (LevelMap[y][x])
 				{
-					isRoad[Index(c)] = true;
-					if (c.col == b.col && c.row == b.row) break;
+				case '#': tile.type = TileType::Road; break;
+				case 'S': tile.type = TileType::Spawner; spawnerX = x; spawnerY = y; break;
+				case 'T': tile.type = TileType::Target; targetX = x; targetY = y; break;
+				default: tile.type = TileType::Grass; break;
 				}
 			}
 		}
+		CalculateFlowField();
 	}
 
-	glm::vec2 Level::TileCenter(TileCoord c) const
+	void Level::CreateTileObjects(Scene& scene) const
 	{
-		return { Origin.x + (c.col + 0.5f) * TileSize, Origin.y - (c.row + 0.5f) * TileSize };
-	}
-
-	std::optional<TileCoord> Level::WorldToTile(glm::vec2 world) const
-	{
-		TileCoord c{
-			static_cast<int>(std::floor((world.x - Origin.x) / TileSize)),
-			static_cast<int>(std::floor((Origin.y - world.y) / TileSize)) };
-		if (!IsInside(c)) return std::nullopt;
-		return c;
-	}
-
-	void Level::BuildVisuals(Scene& scene) const
-	{
-		for (int row = 0; row < Rows; ++row)
+		for (int y = 0; y < TileCountY; ++y)
 		{
-			for (int col = 0; col < Columns; ++col)
+			for (int x = 0; x < TileCountX; ++x)
 			{
-				TileCoord c{ col, row };
+				glm::vec4 color;
+				switch (GetTile(x, y).type)
+				{
+				case TileType::Road: color = { 0.78f, 0.66f, 0.45f, 1.f }; break;
+				case TileType::Spawner: color = { 0.55f, 0.25f, 0.70f, 1.f }; break;
+				case TileType::Target: color = { 0.25f, 0.45f, 0.85f, 1.f }; break;
+				default: // checkerboard grass, like the tutorial's background
+					color = (x + y) % 2 == 0 ? glm::vec4(0.34f, 0.62f, 0.29f, 1.f) : glm::vec4(0.30f, 0.57f, 0.26f, 1.f);
+					break;
+				}
 				auto* tile = scene.CreateGameObject("Tile");
-				tile->GetTransform().Position = glm::vec3(TileCenter(c), 0.f);
+				tile->GetTransform().Position = TileToWorld(TileCenter(x, y));
+				tile->AddComponent<SpriteRenderer>(color, glm::vec2(TileSize), Layer::Tile);
+			}
+		}
+	}
 
-				if (IsRoad(c))
+	bool Level::IsRoad(int x, int y) const
+	{
+		return IsInside(x, y) && GetTile(x, y).type != TileType::Grass;
+	}
+
+	bool Level::CanBuildOn(int x, int y) const
+	{
+		return IsInside(x, y) && GetTile(x, y).type == TileType::Grass && !GetTile(x, y).hasTurret;
+	}
+
+	void Level::SetTurretOnTile(int x, int y, bool hasTurret)
+	{
+		if (IsInside(x, y)) GetTile(x, y).hasTurret = hasTurret;
+	}
+
+	glm::vec2 Level::GetFlowDirection(int x, int y) const
+	{
+		if (!IsInside(x, y)) return { 0.f, 0.f };
+		const Tile& tile = GetTile(x, y);
+		glm::vec2 direction(static_cast<float>(tile.flowDirectionX), static_cast<float>(tile.flowDirectionY));
+		return glm::length(direction) > 0.f ? glm::normalize(direction) : direction;
+	}
+
+	void Level::CalculateFlowField()
+	{
+		// 1) Distances: breadth-first search from the target over the road tiles.
+		std::queue<glm::ivec2> tilesToCheck;
+		GetTile(targetX, targetY).flowDistance = 0;
+		tilesToCheck.push({ targetX, targetY });
+
+		const glm::ivec2 neighbors[4] = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } };
+		while (!tilesToCheck.empty())
+		{
+			glm::ivec2 current = tilesToCheck.front();
+			tilesToCheck.pop();
+			for (const glm::ivec2& offset : neighbors)
+			{
+				glm::ivec2 n = current + offset;
+				if (IsRoad(n.x, n.y) && GetTile(n.x, n.y).flowDistance == FlowDistanceMax)
 				{
-					tile->AddComponent<SpriteRenderer>(glm::vec4(0.78f, 0.66f, 0.45f, 1.f), glm::vec2(TileSize), Layer::Road);
-				}
-				else
-				{
-					// Checkerboard grass, so the buildable tiles are easy to tell apart.
-					glm::vec4 grass = (col + row) % 2 == 0 ? glm::vec4(0.34f, 0.62f, 0.29f, 1.f) : glm::vec4(0.30f, 0.57f, 0.26f, 1.f);
-					tile->AddComponent<SpriteRenderer>(grass, glm::vec2(TileSize), Layer::Ground);
+					GetTile(n.x, n.y).flowDistance = GetTile(current.x, current.y).flowDistance + 1;
+					tilesToCheck.push(n);
 				}
 			}
 		}
 
-		auto* spawn = scene.CreateGameObject("Spawn");
-		spawn->GetTransform().Position = glm::vec3(waypoints.front(), 0.f);
-		spawn->AddComponent<SpriteRenderer>(glm::vec4(0.55f, 0.25f, 0.8f, 1.f), glm::vec2(44.f), Layer::Building);
+		// 2) Directions: every road tile points to its neighbor with the smallest distance.
+		for (int y = 0; y < TileCountY; ++y)
+		{
+			for (int x = 0; x < TileCountX; ++x)
+			{
+				Tile& tile = GetTile(x, y);
+				int best = tile.flowDistance;
+				for (const glm::ivec2& offset : neighbors)
+				{
+					int nx = x + offset.x, ny = y + offset.y;
+					if (IsInside(nx, ny) && GetTile(nx, ny).flowDistance < best)
+					{
+						best = GetTile(nx, ny).flowDistance;
+						tile.flowDirectionX = offset.x;
+						tile.flowDirectionY = offset.y;
+					}
+				}
+			}
+		}
+	}
 
-		auto* base = scene.CreateGameObject("Base");
-		base->GetTransform().Position = glm::vec3(GetBasePosition(), 0.f);
-		base->AddComponent<SpriteRenderer>(glm::vec4(0.65f, 0.62f, 0.58f, 1.f), glm::vec2(54.f), Layer::Building);
+	glm::vec3 Level::TileToWorld(glm::vec2 tilePos)
+	{
+		return { TopLeft.x + tilePos.x * TileSize, TopLeft.y - tilePos.y * TileSize, 0.f };
+	}
+
+	glm::vec2 Level::WorldToTile(glm::vec2 world)
+	{
+		return { (world.x - TopLeft.x) / TileSize, (TopLeft.y - world.y) / TileSize };
 	}
 }

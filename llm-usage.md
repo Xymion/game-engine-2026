@@ -58,7 +58,7 @@ with their key instructions quoted.
 - **My understanding:** _TODO (author): explain why components are owned by unique_ptr but
   returned as raw pointers, and how `dynamic_cast` identifies the type in GetComponent._
 
-## 3. Tower Defense game (final project)
+## 3. Tower Defense game (final project, first version)
 
 - **Date:** 2026-12-02
 - **Model:** Claude - Claude Opus 5.5 (Claude Code)
@@ -78,7 +78,8 @@ with their key instructions quoted.
   - HUD drawn with `renderer_2d`, and a 5×7 pixel font defined in code.
   - Engine extensions: SpriteRenderer local rotation and offset, lazy `Start`, mouse position,
     uniform cache, `draw_rect`.
-  - Testing helpers (autoplay, fixed time step, screenshots).
+  - Testing helpers (autoplay, fixed time step, screenshots). These were removed again in
+    entry 4.
 - **Usage:**
   - The first version generated sprite PNGs and a font atlas with a Python script. Following the
     instruction "do not generate art", these were deleted before committing. All graphics are now
@@ -96,3 +97,30 @@ with their key instructions quoted.
 - **My understanding:** _TODO (author): explain the GameSession / WaveManager / Enemy interaction,
   why projectiles store an enemy id instead of a pointer, why removal is deferred to the end of
   Scene::Update, and why objects are started lazily._
+
+## 4. Rework: simpler game following the *Tower Base Defense* tutorial
+
+- **Date:** 2026-12-02
+- **Model:** Claude - Claude Opus 5.5 (Claude Code)
+- **Target:** All of `src/td/` (replaces the version described in entry 3), `game.cpp`, README
+- **Purpose:** Make the game simpler and base it on a tutorial the author chose.
+- **Prompt:** "could you make the game simpler" (the author chose *simpler code*), then
+  "could you use this as a base" with the tutorial playlist link, "follow approach and
+  structure", and the tutorial's source code (`Tower_Base_Defense_Game_v1.9.1.zip`, Parts 1–9).
+- **Output:**
+  - Removed: wave manager, game session, HUD module, effects, third enemy and tower types,
+    pause and speed, the autoplay and screenshot test hooks, and the SpriteRenderer additions
+    that only the old version needed.
+  - New files mirror the tutorial: `Timer`, `Level` (tile map and flow field), `Unit`,
+    `Turret`, `Projectile`, and `TowerDefenseGame` (the tutorial's `Game`). The tutorial's
+    classes became components on engine GameObjects, rendered with the engine's OpenGL
+    renderer. The road is fixed, so the flow field gives a predefined route.
+- **Usage:** Used directly. The tutorial code was read as a reference only. It was rewritten
+  for SDL3, this engine and the assignment rules (fixed route, economy, waves, lives, win and
+  lose). No tutorial images or sounds were copied. Difficulty was tuned in three test runs.
+- **Verification:** Built and played on a virtual display with `xdotool` input and
+  screenshots. Checked: road placement refused, not enough gold, removal refund, restart, a
+  full game to victory, and a game lost through too few turrets.
+- **My understanding:** _TODO (author): explain the flow field (breadth-first search distances
+  and directions), how a turret turns and decides to fire, and why the game removes dead units
+  after `Scene::Update` instead of inside the component._

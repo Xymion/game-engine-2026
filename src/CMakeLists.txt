@@ -11,13 +11,11 @@ add_executable(GEngine
 	"game/DemoComponents.hpp" "game/TestComponent.hpp"
 	"game/ComponentDemo.cpp" "game/ComponentDemo.hpp"
 	# Tower Defense gameplay
-	"td/Definitions.hpp" "td/Layers.hpp"
+	"td/Timer.hpp"
 	"td/Level.cpp" "td/Level.hpp"
-	"td/Components.cpp" "td/Components.hpp"
-	"td/Effects.cpp" "td/Effects.hpp"
-	"td/WaveManager.cpp" "td/WaveManager.hpp"
-	"td/GameSession.cpp" "td/GameSession.hpp"
-	"td/Hud.cpp" "td/Hud.hpp"
+	"td/Unit.cpp" "td/Unit.hpp"
+	"td/Turret.cpp" "td/Turret.hpp"
+	"td/Projectile.cpp" "td/Projectile.hpp"
 	"td/TowerDefenseGame.cpp" "td/TowerDefenseGame.hpp")
 
 set_property(TARGET GEngine PROPERTY CXX_STANDARD 20)
