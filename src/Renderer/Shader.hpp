@@ -1,0 +1,39 @@
+#pragma once
+#include <string_view>
+#include <cstdint>
+#include <string>
+#include <glm/glm.hpp>
+
+
+
+	class [[nodiscard]] shader
+	{
+	public:
+		shader() = default;
+		~shader();
+		shader(std::string_view v_path, std::string_view f_path);
+
+		auto get_id() const noexcept -> uint32_t { return id; }
+		auto bind() const noexcept -> void;
+		auto clear() -> void;
+
+
+		shader(const shader&) = delete;
+		shader& operator=(const shader&) = delete;
+
+		shader(shader&& rhs) noexcept;
+		shader& operator=(shader&& rhs) noexcept;
+		auto SetFloat(const std::string& name, float value) const -> void;
+		auto SetInt(const std::string& name, int value) const -> void;
+		auto SetBool(const std::string& name, bool value) const -> void;
+		auto SetVector3f(const std::string& name, const glm::vec3 value) const -> void;
+		auto SetMatrix4(const std::string& name, const float* value) const -> void;
+		
+
+	private:
+		uint32_t id{ 0 };
+
+		auto TryGetUniformLocation(const std::string& name, int* location) const -> bool;
+		auto LogUniformWarning(const std::string& name) const -> void;
+		auto compile_shader(uint32_t shader, const char* source) const -> bool;
+	};
