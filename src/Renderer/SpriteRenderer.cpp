@@ -26,23 +26,10 @@ auto SpriteRenderer::SetTexture(const std::string& path) -> bool
 
 auto SpriteRenderer::GetModelMatrix() const -> glm::mat4
 {
-	glm::mat4 model = owner->GetTransform().GetMatrix();
-	if (localRotation != 0.0f)
-	{
-		model = glm::rotate(model, localRotation, glm::vec3(0.0f, 0.0f, 1.0f));
-	}
-	if (localOffset != glm::vec2(0.0f))
-	{
-		model = glm::translate(model, glm::vec3(localOffset, 0.0f));
-	}
-	return glm::scale(model, glm::vec3(size, 1.0f));
+	return glm::scale(owner->GetTransform().GetMatrix(), glm::vec3(size, 1.0f));
 }
 
 void SpriteRenderer::Draw(const gep::renderer::renderer_2d& renderer, const Camera& camera) const
 {
-	if (!visible)
-	{
-		return;
-	}
 	renderer.draw_quad(texture.get(), GetModelMatrix(), color, camera);
 }
