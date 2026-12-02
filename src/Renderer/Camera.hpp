@@ -1,6 +1,10 @@
 #pragma once
-#include "..\Core\Transform.hpp"
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include "../core/Transform.hpp"
 
+// Orthographic 2D camera. One world unit equals one pixel at the configured resolution;
+// the camera position is the center of the view.
 class Camera
 {
 public:
@@ -10,6 +14,9 @@ public:
 	inline auto* GetTransform() { return &transform; }
 	inline auto* GetTransform() const { return &transform; }
 	inline auto SetResolution(glm::vec2 resolution) { currentResolution = resolution; }
+	inline auto GetResolution() const { return currentResolution; }
+	inline auto SetPosition(glm::vec2 position) { transform.Position.x = position.x; transform.Position.y = position.y; }
+	inline auto GetPosition() const { return glm::vec2(transform.Position); }
 
 	static Camera DefaultCamera()
 	{

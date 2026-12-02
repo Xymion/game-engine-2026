@@ -18,6 +18,10 @@ FetchContent_Declare(
 	GIT_REPOSITORY https://github.com/libsdl-org/SDL_image.git
 	GIT_TAG 11154afb7855293159588b245b446a4ef09e574f #release-3.2.4
 	GIT_PROGRESS TRUE
+	# The engine only needs the built-in (stb_image based) PNG/JPG/BMP loaders,
+	# so the large optional codec submodules are not fetched. This keeps clean
+	# builds fast and avoids failures from unreachable third-party submodules.
+	GIT_SUBMODULES ""
 )
 
 FetchContent_Declare(
@@ -27,8 +31,14 @@ FetchContent_Declare(
 	GIT_PROGRESS TRUE
 )
 
+set(SDLIMAGE_VENDORED OFF)
+set(SDLIMAGE_SAMPLES OFF)
+set(SDLIMAGE_TESTS OFF)
 set(SDLIMAGE_DAV1D_ASM OFF)
 set(SDLIMAGE_AVIF OFF)
+set(SDLIMAGE_JXL OFF)
+set(SDLIMAGE_TIF OFF)
+set(SDLIMAGE_WEBP OFF)
 
 FetchContent_MakeAvailable(SDL SDL_image GLM)
 

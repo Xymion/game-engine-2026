@@ -1,20 +1,12 @@
 #include "Scene.hpp"
-#include <cstdint>
-#include <glm/fwd.hpp>
-#include <fstream>
-//#include "nlohmann/json.hpp"
+#include <algorithm>
+#include <utility>
+#include "../Renderer/Renderer_2d.hpp"
 
-
-Scene::Scene()
-	: camera(Camera::DefaultCamera())
+Scene::Scene(std::string sceneName)
+	: name(std::move(sceneName)),
+	camera(Camera::DefaultCamera())
 {
-
-}
-
-Scene::Scene(const std::filesystem::path& filePath)
-	: camera(Camera::DefaultCamera())
-{
-	//LoadFromFile(filePath);
 }
 
 Scene::~Scene()
@@ -22,8 +14,84 @@ Scene::~Scene()
 	Clear();
 }
 
+auto Scene::OnWindowResize(uint32_t width, uint32_t height) -> void
+{
+	camera.SetResolution(glm::vec2(static_cast<float>(width), static_cast<float>(height)));
+}
+
+auto Scene::CreateGameObject(const std::string& objectName) -> GameObject*
+{
+	return AddGameObject(std::make_unique<GameObject>(objectName));
+}
+
+auto Scene::AddGameObject(std::unique_ptr<GameObject> gameObject) -> GameObject*
+{
+	if (!gameObject)
+	{
+		return nullptr;
+	}
+
+	GameObject* ptr = gameObject.get();
+	if (updating)
+	{
+		pendingAdd.push_back(std::move(gameObject));
+	}
+	else
+	{
+		gameObjects.push_back(std::move(gameObject));
+		if (started)
+		{
+			ptr->Start();
+		}
+	}
+	return ptr;
+}
+
+auto Scene::RemoveGameObject(GameObject* gameObject) -> bool
+{
+	if (gameObject == nullptr)
+	{
+		return false;
+	}
+
+	if (updating)
+	{
+		if (std::find(pendingRemove.begin(), pendingRemove.end(), gameObject) == pendingRemove.end())
+		{
+			pendingRemove.push_back(gameObject);
+		}
+		return true;
+	}
+	return Destroy(gameObject);
+}
+
+auto Scene::RemoveGameObject(const std::string& objectName) -> bool
+{
+	return RemoveGameObject(FindGameObject(objectName));
+}
+
+auto Scene::FindGameObject(const std::string& objectName) const -> GameObject*
+{
+	for (const auto& gameObject : gameObjects)
+	{
+		if (gameObject->GetName() == objectName)
+		{
+			return gameObject.get();
+		}
+	}
+	return nullptr;
+}
+
+auto Scene::Clear() -> void
+{
+	gameObjects.clear();
+	pendingAdd.clear();
+	pendingRemove.clear();
+}
+
 auto Scene::Start() -> void
 {
+	started = true;
 	for (const auto& gameObject : gameObjects)
 	{
 		gameObject->Start();
@@ -32,78 +100,83 @@ auto Scene::Start() -> void
 
 auto Scene::Update(float deltaTime) -> void
 {
+	if (!started)
+	{
+		Start();
+	}
+
+	updating = true;
 	for (const auto& gameObject : gameObjects)
 	{
-		gameObject->Update(deltaTime);
+		if (gameObject->IsActive())
+		{
+			gameObject->Update(deltaTime);
+		}
 	}
+	updating = false;
+
+	FlushPending();
 }
 
-
-auto Scene::Draw() const -> void
+auto Scene::Draw(const gep::renderer::renderer_2d& renderer) const -> void
 {
+	std::vector<const IDrawableComponent*> drawables;
 	for (const auto& gameObject : gameObjects)
 	{
-		gameObject->Draw(GetCamera());
+		if (!gameObject->IsActive())
+		{
+			continue;
+		}
+		for (const auto* drawable : gameObject->GetDrawables())
+		{
+			drawables.push_back(drawable);
+		}
+	}
+
+	// Lower layers first; objects on the same layer keep their insertion order.
+	std::stable_sort(drawables.begin(), drawables.end(),
+		[](const IDrawableComponent* a, const IDrawableComponent* b) { return a->GetLayer() < b->GetLayer(); });
+
+	for (const auto* drawable : drawables)
+	{
+		drawable->Draw(renderer, camera);
 	}
 }
 
-auto Scene::Clear() -> void
+auto Scene::FlushPending() -> void
 {
-	gameObjects.clear();
-}
-
-auto Scene::OnWindowResize(uint32_t width, uint32_t height) -> void
-{
-	camera.SetResolution(glm::vec2(static_cast<float>(width), static_cast<float>(height)));
-}
-
-/*auto Scene::LoadFromFile(const std::filesystem::path& filePath) -> void
-{
-	std::ifstream file{ filePath };
-	auto data = nlohmann::json::parse(file);
-	Deserialize(data);
-}
-
-auto Scene::Deserialize(const nlohmann::json& data) -> void
-{
-	if (data.contains("camera"))
+	for (auto* gameObject : pendingRemove)
 	{
-		auto& position = data["camera"]["position"];
-		camera.GetTransform()->Position = glm::vec3(
-			position[0].get<float>(),
-			position[1].get<float>(),
-			position[2].get<float>()
-		);
+		// The object may still be waiting in pendingAdd if it was added and removed in the same frame.
+		auto it = std::find_if(pendingAdd.begin(), pendingAdd.end(),
+			[gameObject](const auto& p) { return p.get() == gameObject; });
+		if (it != pendingAdd.end())
+		{
+			pendingAdd.erase(it);
+		}
+		else
+		{
+			Destroy(gameObject);
+		}
 	}
+	pendingRemove.clear();
 
-	if (!data.contains("game_objects"))
+	auto toAdd = std::move(pendingAdd);
+	pendingAdd.clear();
+	for (auto& gameObject : toAdd)
 	{
-		return;
-	}*/
+		AddGameObject(std::move(gameObject));
+	}
+}
 
-	/*for (const auto& gameObjectData : data["game_objects"])
+auto Scene::Destroy(GameObject* gameObject) -> bool
+{
+	auto it = std::find_if(gameObjects.begin(), gameObjects.end(),
+		[gameObject](const auto& p) { return p.get() == gameObject; });
+	if (it == gameObjects.end())
 	{
-		auto name = gameObjectData["name"].get<std::string>();
-		gameObjects.emplace_back(std::make_unique<GameObject>(name));
-		auto* gameObject = gameObjects.back().get();
-
-		if (gameObjectData.contains("position"))
-		{
-			auto& position = gameObjectData["position"];
-			gameObject->GetTransform().Position = glm::vec3(
-				position[0].get<float>(),
-				position[1].get<float>(),
-				position[2].get<float>());
-		}
-
-		if (gameObjectData.contains("components"))
-		{
-			for (const auto& componentData : gameObjectData["components"])
-			{
-				std::string type = componentData["type"].get<std::string>();
-				auto* component = ComponentRegistry::Instance().Create(type, gameObject);
-				component->Deserialize(componentData);
-			}
-		}
-	}*/
-//}
+		return false;
+	}
+	gameObjects.erase(it);
+	return true;
+}

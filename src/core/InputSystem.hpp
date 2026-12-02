@@ -1,34 +1,28 @@
+#pragma once
 #include <SDL3/SDL_events.h>
-#include <unordered_set> //Fixed itself :)
+#include <unordered_set>
 
 class InputManager {
 public:
 
     static InputManager& Instance();
 
-
-    // Disable copy constructor
     InputManager(const InputManager&) = delete;
-    // Disable move constructor
     InputManager(InputManager&&) = delete;
-    // Disable copy assignment
     InputManager& operator=(const InputManager&) = delete;
-    // Disable move assignment
     InputManager& operator=(InputManager&&) = delete;
 
+    // Call once per frame before processing events (clears per-frame down/up state).
     void Update();
     void ProcessEvent(const SDL_Event& event);
-    bool IsKeyDown(SDL_Keycode key) const;
-    bool IsKeyUp(SDL_Keycode key) const;
-    bool IsKeyPressed(SDL_Keycode key) const;
+    bool IsKeyDown(SDL_Keycode key) const;     // pressed this frame
+    bool IsKeyUp(SDL_Keycode key) const;       // released this frame
+    bool IsKeyPressed(SDL_Keycode key) const;  // currently held
     bool IsMouseDown(unsigned int mouseBtnIdx) const;
     bool IsMouseUp(unsigned int mouseBtnIdx) const;
     bool IsMousePressed(unsigned int mouseBtnIdx) const;
 
-   
-
 private:
-   
     InputManager() = default;
     ~InputManager() = default;
 

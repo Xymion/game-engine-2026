@@ -13,25 +13,14 @@ void InputManager::Update() {
     MouseDown.clear();
     MouseUp.clear();
 }
+
 void InputManager::ProcessEvent(const SDL_Event& event) {
-
-
     if (event.type == SDL_EVENT_KEY_DOWN) {
         const SDL_Keycode key = event.key.key;
-
-        KeyDown.insert(key);
+        if (!event.key.repeat) {
+            KeyDown.insert(key);
+        }
         KeyPressed.insert(key);
-
-    }
-    else if (event.type == SDL_EVENT_KEY_UP) {
-        const SDL_Keycode key = event.key.key;
-        KeyUp.insert(key);
-        KeyPressed.erase(key);
-    }
-    else if (event.type == SDL_EVENT_KEY_UP) {
-        const SDL_Keycode key = event.key.key;
-        KeyUp.insert(key);
-        KeyPressed.erase(key);
     }
     else if (event.type == SDL_EVENT_KEY_UP) {
         const SDL_Keycode key = event.key.key;
@@ -39,7 +28,7 @@ void InputManager::ProcessEvent(const SDL_Event& event) {
         KeyPressed.erase(key);
     }
     else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
-        unsigned int button = event.button.button;
+        const unsigned int button = event.button.button;
         MouseDown.insert(button);
         MousePressed.insert(button);
     }
@@ -48,33 +37,11 @@ void InputManager::ProcessEvent(const SDL_Event& event) {
         MouseUp.insert(button);
         MousePressed.erase(button);
     }
-
 }
 
-
-bool InputManager::IsKeyDown(SDL_Keycode key) const
-{
-    return KeyDown.contains(key);
-}
-bool InputManager::IsKeyUp(SDL_Keycode key) const
-{
-    return KeyUp.contains(key);
-}
-bool InputManager::IsKeyPressed(SDL_Keycode key) const
-{
-    return KeyPressed.contains(key);
-}
-bool InputManager::IsMouseDown(unsigned int mouseBtnIdx) const
-{
-    return false;
-}
-
-bool InputManager::IsMouseUp(unsigned int mouseBtnIdx) const
-{
-    return false;
-}
-
-bool InputManager::IsMousePressed(unsigned int mouseBtnIdx) const
-{
-    return false;
-}
+bool InputManager::IsKeyDown(SDL_Keycode key) const { return KeyDown.contains(key); }
+bool InputManager::IsKeyUp(SDL_Keycode key) const { return KeyUp.contains(key); }
+bool InputManager::IsKeyPressed(SDL_Keycode key) const { return KeyPressed.contains(key); }
+bool InputManager::IsMouseDown(unsigned int mouseBtnIdx) const { return MouseDown.contains(mouseBtnIdx); }
+bool InputManager::IsMouseUp(unsigned int mouseBtnIdx) const { return MouseUp.contains(mouseBtnIdx); }
+bool InputManager::IsMousePressed(unsigned int mouseBtnIdx) const { return MousePressed.contains(mouseBtnIdx); }

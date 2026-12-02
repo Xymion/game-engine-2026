@@ -1,10 +1,11 @@
 //src
 #include "game.hpp"
 
-int main() {
-	auto game = Game();
-	game.init();
-	game.run();
+int main(int argc, char* argv[]) {
+	Game game;
+	if (game.init()) {
+		game.run();
+	}
 	game.shutdown();
 	return 0;
 }

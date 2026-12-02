@@ -1,5 +1,6 @@
 #include "GameObject.hpp"
 #include "../Renderer/Camera.hpp"
+#include "../Renderer/Renderer_2d.hpp"
 
 auto GameObject::Start() -> void
 {
@@ -17,11 +18,10 @@ auto GameObject::Update(float deltaTime) -> void
 	}
 }
 
-auto GameObject::Draw(const Camera& camera) const -> void
+auto GameObject::Draw(const gep::renderer::renderer_2d& renderer, const Camera& camera) const -> void
 {
-	for (const auto& drawableComponent : drawableComponents)
+	for (const auto* drawableComponent : drawableComponents)
 	{
-		drawableComponent->Draw(camera);
+		drawableComponent->Draw(renderer, camera);
 	}
 }
-

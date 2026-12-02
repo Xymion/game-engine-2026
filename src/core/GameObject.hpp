@@ -5,23 +5,28 @@
 #include <type_traits>
 #include "Transform.hpp"
 #include "Component.hpp"
-#include "Scene.hpp"
-
 
 class Camera;
 
+// An object in a Scene: a name, a Transform and a list of owned components.
 class GameObject
 {
 public:
-	GameObject(const std::string& name) : name(name) {}
+	explicit GameObject(const std::string& name) : name(name) {}
+
+	GameObject(const GameObject&) = delete;
+	GameObject& operator=(const GameObject&) = delete;
 
 	auto Start() -> void;
 	auto Update(float deltaTime) -> void;
-	auto Draw(const Camera& camera) const -> void;
-	//auto GetScene(const Scene& scene) const -> void;
+	auto Draw(const gep::renderer::renderer_2d& renderer, const Camera& camera) const -> void;
 
 	inline auto& GetName() const { return name; }
 	inline auto& GetTransform() { return transform; }
+	inline auto& GetTransform() const { return transform; }
+	inline auto IsActive() const { return active; }
+	inline auto SetActive(bool isActive) { active = isActive; }
+	inline auto& GetDrawables() const { return drawableComponents; }
 
 	template<typename T, typename ...TArgs>
 	auto AddComponent(TArgs&& ...args) -> T*;
@@ -32,6 +37,7 @@ public:
 private:
 	std::string name;
 	Transform transform;
+	bool active = true;
 
 	std::vector<std::unique_ptr<IComponent>> components;
 	std::vector<IDrawableComponent*> drawableComponents;
@@ -47,9 +53,9 @@ auto GameObject::AddComponent(TArgs&& ...args) -> T*
 
 	components.push_back(std::move(component));
 
-	if (auto drawable = dynamic_cast<IDrawableComponent*>(ptr))
+	if constexpr (std::is_base_of_v<IDrawableComponent, T>)
 	{
-		drawableComponents.push_back(drawable);
+		drawableComponents.push_back(ptr);
 	}
 
 	return ptr;
@@ -68,7 +74,3 @@ auto GameObject::GetComponent() const -> T*
 
 	return nullptr;
 }
-//auto GameObject::GetScene()
-//{
-//	return Scene;
-//}
